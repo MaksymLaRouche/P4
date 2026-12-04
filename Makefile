@@ -2,18 +2,18 @@ CC = gcc
 CFLAGS = -std=gnu99 -Wall -Wextra -Werror -pthread -O2
 
 TARGET = nfsd
-SRCS = nfsd.c
+SRCS = main.c nfsd.c
 OBJS = $(SRCS:.c=.o)
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $@ $(OBJS)
+$(TARGET):$(OBJS)
+	$(CC)$(CFLAGS) -o $@ $(OBJS)
 
-%.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+%.o: %.c nfsd.h
+	$(CC)$(CFLAGS) -c $< -o$@
 
 clean:
-	rm -f $(OBJS) $(TARGET)
+	rm -f $(OBJS)$(TARGET)
 
 .PHONY: all clean

@@ -365,7 +365,7 @@ static bool handle_op(
     for (size_t i = 0; i < MAX_OPEN_PER_CLIENT; i++) {
         if (client_files[i].in_use && client_files[i].client_fd == cfd) {
             pthread_mutex_unlock(&state->lock);
-            return send_error(sock_fd, "00");
+            return send_error(sock_fd, "01");
         }
     }
 
@@ -495,7 +495,7 @@ static bool handle_re(
     }
     if (slot->mode != 'R') {
         pthread_mutex_unlock(&state->lock);
-        return send_error(sock_fd, "00");
+        return send_error(sock_fd, "12");
     }
 
     if (req_len == 0) {
@@ -548,8 +548,8 @@ static int process_buffer_frame(
             return 0;
         }
         if (in->buf[2] != '|') {
-            send_error(sock_fd, "01");
-            return -2;
+            buf_consume(in, 3);
+            return send_error(sock_fd, "01") ? 1 : -1;
         }
         const char *fd_start = in->buf + 3;
         const char *fd_bar = memchr(fd_start, '|', (size_t)((in->buf + in->len) - fd_start));
@@ -563,8 +563,8 @@ static int process_buffer_frame(
         }
         size_t payload_len = 0;
         if (!parse_nonneg_size(len_start, len_bar, &payload_len) || payload_len > MAX_WR_BODY_BYTES) {
-            send_error(sock_fd, "01");
-            return -2;
+            buf_consume(in, (size_t)((len_bar - in->buf) + 1));
+            return send_error(sock_fd, "01") ? 1 : -1;
         }
         const char *payload_start = len_bar + 1;
         size_t frame_no_endbar = (size_t)(payload_start - in->buf) + payload_len;
@@ -572,8 +572,8 @@ static int process_buffer_frame(
             return 0;
         }
         if (in->buf[frame_no_endbar] != '|') {
-            send_error(sock_fd, "01");
-            return -2;
+            buf_consume(in, frame_no_endbar + 1);
+            return send_error(sock_fd, "01") ? 1 : -1;
         }
 
         int cfd = -1;
@@ -610,7 +610,7 @@ static int process_buffer_frame(
         if (slot->mode != 'W') {
             pthread_mutex_unlock(&state->lock);
             free(payload_copy);
-            return send_error(sock_fd, "00") ? 1 : -1;
+            return send_error(sock_fd, "12") ? 1 : -1;
         }
 
         size_t written = 0;
@@ -643,7 +643,7 @@ static int process_buffer_frame(
 
     size_t op_len = (size_t)(b1 - in->buf);
     if (op_len == 2 && strncmp(in->buf, "LI", 2) == 0) {
-        buf_consume(in, 3);
+        buf_consume(in, (size_t)((b1 - in->buf) + 1));
         return handle_li(sock_fd, state) ? 1 : -1;
     }
 
