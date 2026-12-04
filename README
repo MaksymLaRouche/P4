@@ -8,7 +8,7 @@ Authors: Maksym LaRouche (msl226)
 This project implements `nfsd`, a multithreaded network file service daemon accepting TCP
 connections on a specified port and serving files from a target directory using a vertical-bar
 (`|`) delimited protocol (`LI`, `OP`, `CL`, `RE`, `WR` and responses `OK`, `TX`, `ER`), with
-concurrent client support and multiple concurrent open files per connection[cite: 1, 2, 3, 4, 6].
+concurrent client support and multiple concurrent open files per connection.
 
 2. DESIGN & ARCHITECTURE
 ------------------------
@@ -74,4 +74,10 @@ Below are the key scenarios checked during verification:
 
 4. INCLUDED TEST FILES
 ----------------------
-- test_files/hello.txt: Sample test file stored in the test directory.[cite: 1, 2, 3, 4, 6]
+- test_files/hello.txt: Sample test file stored in the test directory.
+- test_files/test_client.c: C test client exercising `LI`, `OP`, `RE`, `WR`, `CL`, read/write
+  mutual exclusion, error codes, and concurrent reader threads against a running `nfsd` instance.
+  Compile and run with:
+      gcc -std=gnu99 -Wall -Wextra -Werror -pthread test_files/test_client.c -o test_client
+      ./test_client 127.0.0.1 15000
+```[cite: 1, 2, 3, 4, 8]
