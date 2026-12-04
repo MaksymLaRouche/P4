@@ -1,0 +1,77 @@
+==================================================
+Project IV: Network file service (nfsd)
+Authors: Maksym LaRouche (msl226)
+==================================================
+
+1. OVERVIEW
+-----------
+This project implements `nfsd`, a multithreaded network file service daemon accepting TCP
+connections on a specified port and serving files from a target directory using a vertical-bar
+(`|`) delimited protocol (`LI`, `OP`, `CL`, `RE`, `WR` and responses `OK`, `TX`, `ER`), with
+concurrent client support and multiple concurrent open files per connection[cite: 1, 2, 3, 4, 6].
+
+2. DESIGN & ARCHITECTURE
+------------------------
+- main.c: Parses command-line arguments (`<port>` and `<directory>`), validates the listening
+  port and target directory, ignores `SIGPIPE`, creates the listening TCP socket, initializes
+  shared daemon state, and spawns a detached `pthread` for each accepted client connection.
+- nfsd.c / nfsd.h: Implements shared reader/writer state protection via `pthread_mutex_t`,
+  per-client open descriptor tables (`MAX_OPEN_PER_CLIENT`) with `pread`/`pwrite` offsets,
+  buffered stream framing (`byte_buf_t`) for split or pipelined messages, and automatic file
+  cleanup when a client disconnects.
+- Makefile: Builds the `nfsd` binary from `main.c` and `nfsd.c` using `gcc -std=gnu99 -Wall
+  -Wextra -Werror -pthread -O2`.
+
+3. TEST PLAN & STRATEGY
+-----------------------
+Our testing strategy focused on verifying clean compilation, protocol framing and error codes,
+exclusive read/write locking semantics, and concurrent multi-client access across multiple
+open files per connection.
+
+Below are the key scenarios checked during verification:
+
+- Test Case 1: Clean Build & Startup Validation
+  - Objective: Verify that `make` builds `nfsd` cleanly without warnings and that invalid ports,
+    missing arguments, or non-existent directories are rejected.
+  - Command:
+      make clean && make
+      ./nfsd 15000 test_files
+  - Expected Output: `nfsd` compiles cleanly and prints `nfsd listening on port 15000 with root directory 'test_files'`.
+
+- Test Case 2: Directory Listing (`LI`) & File Status Reporting
+  - Objective: Verify `LI` returns a `TX` message listing regular files in the root directory
+    prefixed with `r`, `w`, or `' '` and a newline.
+  - Command:
+      LI|
+  - Expected Output: `TX|<len>|<body>|` where each line reflects current read (`r`), write (`w`),
+    or unopened (` `) status for files in the directory.
+
+- Test Case 3: File Open (`OP`), Read (`RE`), Write (`WR`), and Close (`CL`)
+  - Objective: Verify opening files for reading/writing, reading at current offsets (including EOF
+    returning `TX|0||`), writing payloads at current offsets, and closing descriptors.
+  - Commands:
+      OP|R|1|hello.txt|
+      RE|1|5|
+      CL|1|
+  - Expected Output: Returns `OK||` on `OP` and `CL`, and `TX|5|hello|` on `RE`.
+
+- Test Case 4: Read/Write Mutual Exclusion & Error Codes
+  - Objective: Verify that multiple simultaneous readers are allowed, while opening for writing
+    is blocked when readers or another writer exist, and invalid descriptors/operations return
+    appropriate `ER` codes (`01`, `10`, `11`, `12`, `13`, `14`).
+  - Commands:
+      OP|R|1|hello.txt|
+      OP|W|1|hello.txt|
+  - Expected Output: First `OP` replies `OK||`; conflicting write `OP` replies `ER|13|` (or `ER|14|`
+    when a writer is active).
+
+- Test Case 5: Concurrent Clients, Multiple Open Files & Stream Framing
+  - Objective: Verify multiple simultaneous client threads, multiple open descriptors per client,
+    clean lock release on client disconnect, and messages split across partial reads or pipelined
+    back-to-back on the socket.
+  - Expected Output: All concurrent operations maintain consistent lock counts and offsets without
+    deadlocks or dropped/misaligned frames.
+
+4. INCLUDED TEST FILES
+----------------------
+- test_files/hello.txt: Sample test file stored in the test directory.[cite: 1, 2, 3, 4, 6]
